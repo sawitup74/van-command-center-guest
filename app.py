@@ -276,6 +276,9 @@ class H(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             with open(os.path.join(HERE, "index.html"), "rb") as f:
                 return self.out(200, f.read(), "text/html; charset=utf-8")
+        if path == "/slot-grill-logo.png":
+            with open(os.path.join(HERE, "slot-grill-logo.png"), "rb") as f:
+                return self.out(200, f.read(), "image/png")
         if path == "/icon.svg":
             with open(os.path.join(HERE, "icon.svg"), "rb") as f:
                 return self.out(200, f.read(), "image/svg+xml")
