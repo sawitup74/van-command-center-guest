@@ -166,7 +166,6 @@ function loadStatus(){return fetch("/api/guest-status",{cache:"no-store"}).then(
 var sysOpen={};
 function sysTile(id,cls,label,val,sm,more,pulse){return '<div class="sys '+cls+(sysOpen[id]?" open":"")+'" data-id="'+id+'"><div class="lbl"><i class="led '+cls+(pulse?" pulse":"")+'"></i>'+label+'</div><div class="val">'+val+'</div><div class="sm">'+sm+'</div><div class="more">'+more+'</div></div>'}
 function renderComms(d){var s=d.snap||{},cm=s.comms||{},us=s.units||[],sy=s.system||{},on=!!d.online,h="";
- var ps=pr.status;
  var tot=cm.bms_total||us.length||2,act=us.filter(function(u){return u.online}).length,dl=us.reduce(function(m,u){return u.cell_delta_mv!=null&&u.cell_delta_mv>m?u.cell_delta_mv:m},0);
  h+=sysTile("bms",act===tot&&on?"ok":"warn","Bluetooth BMS Telemetry",(on&&act>0?"ONLINE":"WAITING")+" · "+act+"/"+tot+" PACKS ACTIVE","Cell Δ "+dl+" mV",us.map(function(u,i){return "Van Battery "+(i+1)+": "+(u.online?"live":"standby")+(u.cell_delta_mv!=null?" · Δ "+u.cell_delta_mv+" mV":"")}).join("<br>")||"No pack data yet.");
  var c=sy.cpu_c;
