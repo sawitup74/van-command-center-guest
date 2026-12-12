@@ -11,7 +11,7 @@ STATE_PATH = "/tmp/guest_state.json"
 HIST_PATH = "/tmp/guest_history.json"
 LOCK = threading.Lock()
 STATE = {"snap": None, "received": 0.0}
-HIST = deque(maxlen=2880)  # 24h at one point per 30s
+HIST = deque(maxlen=20160)  # 7 days at one point per 30s
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLS = ["t", "v", "a", "w", "soc", "tf", "b1v", "b1a", "b1s", "b2v", "b2a", "b2s", "cpuf", "cpuc"]
 PUSHES = {"n": 0}
@@ -50,6 +50,17 @@ def clean_unit(u):
         "discharge_fet": None if u.get("discharge_fet") is None else bool(u.get("discharge_fet")),
     }
 
+def clean_printer(x):
+    x = x if isinstance(x, dict) else {}
+    st = x.get("status") if x.get("status") in ("READY", "OFFLINE", "UNKNOWN") else "UNKNOWN"
+    return {"name": txt(x.get("name"), 40) or "Label Printer", "status": st, "link": txt(x.get("link"), 30) or "Bluetooth"}
+
+def clean_comms(x):
+    x = x if isinstance(x, dict) else {}
+    return {"bms_online": num(x.get("bms_online"), 0, 10, 0), "bms_total": num(x.get("bms_total"), 0, 10, 0),
+            "samples": num(x.get("samples"), 0, 1e9, 0), "since": num(x.get("since"), 0, 1e11, 0),
+            "retention_days": num(x.get("retention_days"), 0, 3650, 0)}
+
 def sanitize(p):
     """Whitelist only. Anything not listed here (shopify, wifi, ips, mac, ...) is dropped."""
     p = p if isinstance(p, dict) else {}
@@ -57,7 +68,6 @@ def sanitize(p):
     state = b.get("state") if b.get("state") in ("Charging", "Discharging", "Idle") else None
     units = [clean_unit(u) for u in (p.get("units") or [])[:2] if isinstance(u, dict)]
     sysd = p.get("system") if isinstance(p.get("system"), dict) else {}
-    st = p.get("starter") if isinstance(p.get("starter"), dict) else {}
     probes = []
     for pr in (p.get("probes") or [])[:6]:
         if isinstance(pr, dict):
@@ -73,10 +83,10 @@ def sanitize(p):
             "reporting": num(b.get("reporting"), 0, 10, 0),
         },
         "units": [u for u in units if u],
-        "starter": {"online": bool(st.get("online")), "volts": num(st.get("volts"), 0, 100),
-                    "soc": num(st.get("soc"), 0, 100, 0), "temp_f": num(st.get("temp_f"), -100, 300, 1)},
         "system": {"cpu_c": num(sysd.get("cpu_c"), -50, 150, 1), "uptime": txt(sysd.get("uptime"), 60)},
         "probes": probes,
+        "printer": clean_printer(p.get("printer")),
+        "comms": clean_comms(p.get("comms")),
     }
 
 def point(snap, t):
@@ -109,7 +119,7 @@ def load_state():
         pass
     try:
         with open(HIST_PATH) as f:
-            for row in json.load(f)[-2880:]:
+            for row in json.load(f)[-20160:]:
                 if isinstance(row, list) and len(row) == len(COLS):
                     HIST.append(row)
     except Exception:
@@ -124,12 +134,12 @@ def guest_status():
     return {"online": age < 90, "age_s": age, "snap": snap, "history_points": n}
 
 def guest_history(range_s):
-    range_s = max(60, min(86400, range_s))
+    range_s = max(60, min(604800, range_s))
     cut = time.time() - range_s
     with LOCK:
         rows = [r for r in HIST if r[0] >= cut]
     total = len(rows)
-    maxpts = 300
+    maxpts = 400
     if total > maxpts:  # bucket-average so tablets stay fast
         size = -(-total // maxpts)
         out = []
@@ -143,7 +153,40 @@ def guest_history(range_s):
         rows = out
     return {"range_s": range_s, "cols": COLS, "rows": rows, "raw_points": total, "now": round(time.time())}
 
+def merge_backfill(rows):
+    """Add older history sent by the van after a restart. Whitelist numeric columns only."""
+    now = time.time()
+    clean = []
+    for r in rows[:1500]:
+        if not isinstance(r, list) or len(r) != len(COLS):
+            continue
+        t = num(r[0], now - 8 * 86400, now + 60, 0)
+        if t is None:
+            continue
+        clean.append([int(t)] + [num(v, -100000, 100000, 2) for v in r[1:]])
+    with LOCK:
+        oldest = HIST[0][0] if HIST else None
+        add = [r for r in clean if oldest is None or r[0] < oldest]
+        merged = sorted(add + list(HIST), key=lambda r: r[0])
+        HIST.clear()
+        HIST.extend(merged[-20160:])
+        save_all()
+        return len(add), len(HIST)
+
 class H(BaseHTTPRequestHandler):
+    def backfill(self):
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n <= 0 or n > 600000:
+                return self.out(413, {"error": "bad size"})
+            rows = json.loads(self.rfile.read(n)).get("rows")
+            if not isinstance(rows, list):
+                raise ValueError
+        except Exception:
+            return self.out(400, {"error": "bad json"})
+        added, total = merge_backfill(rows)
+        return self.out(200, {"ok": True, "added": added, "history_points": total})
+
     server_version = "VanGuest/2.0"
     def log_message(self, *a):
         pass
@@ -180,12 +223,15 @@ class H(BaseHTTPRequestHandler):
                 return self.out(200, f.read(), "image/svg+xml")
         return self.out(404, {"error": "not found"})
     def do_POST(self):
-        if self.path.split("?")[0] != "/api/push":
+        pth = self.path.split("?")[0]
+        if pth not in ("/api/push", "/api/backfill"):
             return self.out(404, {"error": "not found"})
         auth = self.headers.get("Authorization", "")
         given = auth[7:] if auth.startswith("Bearer ") else ""
         if not TOKEN or not hmac.compare_digest(given.encode(), TOKEN.encode()):
             return self.out(401, {"error": "unauthorized"})
+        if pth == "/api/backfill":
+            return self.backfill()
         try:
             n = int(self.headers.get("Content-Length") or 0)
             if n <= 0 or n > 65536:
@@ -201,7 +247,7 @@ class H(BaseHTTPRequestHandler):
             PUSHES["n"] += 1
             if PUSHES["n"] % 4 == 0:
                 save_all()
-        return self.out(200, {"ok": True})
+        return self.out(200, {"ok": True, "history_points": len(HIST), "oldest": HIST[0][0] if HIST else None})
 
 if __name__ == "__main__":
     load_state()
