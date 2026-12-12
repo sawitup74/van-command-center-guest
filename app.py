@@ -62,8 +62,35 @@ def clean_comms(x):
             "samples": num(x.get("samples"), 0, 1e9, 0), "since": num(x.get("since"), 0, 1e11, 0),
             "retention_days": num(x.get("retention_days"), 0, 3650, 0)}
 
+
+def clean_runtime(x):
+    x = x if isinstance(x, dict) else {}
+    mode = x.get("mode") if x.get("mode") in ("empty", "full", "standby", "unknown") else "unknown"
+    return {"mode": mode, "label": txt(x.get("label"), 30), "hours": num(x.get("hours"), 0, 100000, 2), "text": txt(x.get("text"), 30)}
+
+def clean_health(x):
+    x = x if isinstance(x, dict) else {}
+    st = x.get("status") if x.get("status") in ("ok", "warn", "critical", "unknown") else "unknown"
+    rs = [txt(r, 140) for r in (x.get("reasons") or [])[:6] if isinstance(r, str)]
+    return {"status": st, "label": txt(x.get("label"), 20), "reasons": rs}
+
+def clean_energy(x):
+    x = x if isinstance(x, dict) else {}
+    return {"ah_used": num(x.get("ah_used"), 0, 100000, 2), "ah_charged": num(x.get("ah_charged"), 0, 100000, 2),
+            "ah_net": num(x.get("ah_net"), -100000, 100000, 2), "peak_discharge_w": num(x.get("peak_discharge_w"), 0, 100000, 0),
+            "peak_charge_w": num(x.get("peak_charge_w"), 0, 100000, 0), "day": txt(x.get("day"), 12)}
+
+def clean_sessions(x):
+    out = []
+    for s in (x if isinstance(x, list) else [])[:10]:
+        if isinstance(s, dict):
+            out.append({"start": num(s.get("start"), 0, 1e11, 0), "duration_s": num(s.get("duration_s"), 0, 1e7, 0),
+                        "peak_w": num(s.get("peak_w"), -100000, 100000, 0), "peak_a": num(s.get("peak_a"), -2000, 2000, 1),
+                        "ah": num(s.get("ah"), 0, 100000, 2), "active": bool(s.get("active"))})
+    return out
+
 def sanitize(p):
-    """Whitelist only. Anything not listed here (shopify, wifi, ips, mac, ...) is dropped."""
+    """Whitelist only. Anything not listed here (store, wifi, ips, mac, ...) is dropped."""
     p = p if isinstance(p, dict) else {}
     b = p.get("bank") if isinstance(p.get("bank"), dict) else {}
     state = b.get("state") if b.get("state") in ("Charging", "Discharging", "Idle") else None
@@ -86,7 +113,10 @@ def sanitize(p):
         "units": [u for u in units if u],
         "system": {"cpu_c": num(sysd.get("cpu_c"), -50, 150, 1), "uptime": txt(sysd.get("uptime"), 60)},
         "probes": probes,
-        "printer": clean_printer(p.get("printer")),
+        "runtime": clean_runtime(p.get("runtime")),
+        "health": clean_health(p.get("health")),
+        "energy_today": clean_energy(p.get("energy_today")),
+        "charging_sessions": clean_sessions(p.get("charging_sessions")),
         "comms": clean_comms(p.get("comms")),
     }
 
