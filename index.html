@@ -5,30 +5,42 @@
 <meta name="theme-color" content="#0d0f12"><link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
 :root{--bg:#0d0f12;--card:#161a20;--card2:#1d232b;--ember:#ff6b1a;--ok:#2ee66b;--warn:#ffb020;--bad:#ff4d4d;--dim:#8d97a5;--line:#262d37}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fff;font-family:system-ui,Roboto,"Segoe UI",sans-serif}
-header{padding:18px 20px;border-bottom:2px solid var(--ember);background:#11141a;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:#fff;font-family:system-ui,Roboto,"Segoe UI",sans-serif}
+header{padding:16px 20px;border-bottom:2px solid var(--ember);background:#11141a;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 h1{margin:0;font-size:24px;letter-spacing:.08em}h1 b{color:var(--ember)}
 .sub{color:var(--dim);font-size:13px;margin-top:4px}
-.pill{display:inline-block;padding:5px 12px;border-radius:99px;font-size:13px;font-weight:800;background:#2a323d}
+.pill{display:inline-block;padding:6px 12px;border-radius:99px;font-size:13px;font-weight:800;background:#2a323d;white-space:nowrap}
 .pill.ok{background:rgba(46,230,107,.15);color:var(--ok)}.pill.warn{background:rgba(255,176,32,.15);color:var(--warn)}
-main{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;padding:16px;max-width:1300px;margin:0 auto}
+button{font:inherit;color:#fff;background:var(--card2);border:1px solid #333c49;border-radius:12px;padding:10px 16px;min-height:46px;font-weight:700;font-size:15px;cursor:pointer}
+button:active{transform:scale(.97)}button.on{background:var(--ember);border-color:var(--ember);color:#111}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:14px;padding:16px;max-width:1300px;margin:0 auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .card h2{margin:0;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--ember);display:flex;justify-content:space-between;align-items:center;gap:8px}
-.hero{grid-column:1/-1}.big{font-size:60px;font-weight:800;line-height:1}
+.span{grid-column:1/-1}.big{font-size:60px;font-weight:800;line-height:1}
 .bar{height:16px;background:var(--card2);border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .5s}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .stat{background:var(--card2);border-radius:10px;padding:10px 12px}.stat span{display:block;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}.stat b{font-size:22px}
 .note{color:var(--dim);font-size:13px;line-height:1.4}
-.lock{position:relative}.redact{background:#2a313b;border-radius:6px;color:transparent;user-select:none;filter:blur(1.5px)}
-.badge{font-size:12px;padding:4px 10px;border-radius:8px;font-weight:800}
+.badge{font-size:12px;padding:5px 11px;border-radius:8px;font-weight:800}
 .chg{background:rgba(46,230,107,.18);color:var(--ok)}.dis{background:rgba(255,176,32,.18);color:var(--warn)}.idl{background:#2a323d;color:#cfd6df}
+.tap{cursor:pointer;transition:border-color .15s}.tap:hover{border-color:var(--ember)}.tap.sel{border-color:var(--ember);box-shadow:0 0 0 1px var(--ember)}
+.hint{font-size:12px;color:var(--ember);font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#chart{width:100%;height:300px;touch-action:pan-y;user-select:none;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+#readout{background:var(--card2);border-radius:10px;padding:10px 12px;font-size:15px;min-height:46px;display:flex;flex-wrap:wrap;gap:6px 18px}
+#readout b{font-variant-numeric:tabular-nums}
+.cell{display:grid;grid-template-columns:62px 1fr 74px;gap:10px;align-items:center;font-size:14px}
+.cbar{height:22px;background:var(--card2);border-radius:8px;overflow:hidden}.cbar i{display:block;height:100%;background:linear-gradient(90deg,#1f9d55,var(--ok));transition:width .4s}
+.detail{border-top:1px solid var(--line);padding-top:10px;display:none;flex-direction:column;gap:10px}.detail.open{display:flex}
+.redact{filter:blur(1.5px);user-select:none}
 footer{color:var(--dim);font-size:12px;text-align:center;padding:16px 16px 28px}
 </style></head><body>
 <header><div style="flex:1;min-width:260px"><h1>KEITH'S VAN <b>—</b> LIVE GUEST VIEW</h1>
 <div class="sub">Live vehicle telemetry courtesy of Van Command Center · Read-only visitor access</div></div>
-<span class="pill" id="live">Connecting…</span></header>
+<span class="pill" id="live">Connecting…</span><button id="btnRef">⟳ Refresh</button></header>
 <main>
-<section class="card hero"><h2>House Battery Bank · 560 Ah LiFePO4 <span class="badge idl" id="state">--</span></h2>
+<section class="card span"><h2>Van Battery Bank · 560 Ah LiFePO4 <span class="badge idl" id="state">--</span></h2>
  <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end"><div class="big" id="soc">--%</div><div class="note" id="hint"></div></div>
  <div class="bar"><i id="socbar"></i></div>
  <div class="grid">
@@ -38,34 +50,68 @@ footer{color:var(--dim);font-size:12px;text-align:center;padding:16px 16px 28px}
   <div class="stat"><span>Remaining</span><b id="rem">--</b></div>
   <div class="stat"><span>Battery Temp</span><b id="btemp">--</b></div>
  </div></section>
-<section class="card" id="u0"></section>
-<section class="card" id="u1"></section>
+
+<section class="card span"><h2>Live Graphs <span class="note" id="hcount"></span></h2>
+ <div class="row" id="tabs"></div>
+ <div class="row" id="ranges"></div>
+ <div class="legend" id="legend"></div>
+ <svg id="chart"></svg>
+ <div id="readout"><span class="note">Tap or hover the graph to read exact values.</span></div></section>
+
+<section class="card tap" id="u0"></section>
+<section class="card tap" id="u1"></section>
+<section class="card" id="stCard"></section>
 <section class="card"><h2>System</h2>
  <div class="grid"><div class="stat"><span>Raspberry Pi 5 CPU</span><b id="cpu">--</b></div><div class="stat"><span>Uptime</span><b id="up" style="font-size:16px">--</b></div></div>
  <div class="stat"><span>Climate Probes</span><b id="clim" style="font-size:16px">--</b></div>
  <div class="stat"><span>GPS</span><b style="font-size:16px">Module not installed</b></div></section>
-<section class="card lock"><h2>Shopify Store Telemetry <span class="pill warn">🔒 RESTRICTED · GUEST ACCESS</span></h2>
- <div class="grid"><div class="stat"><span>Orders Today</span><b>██ orders</b></div><div class="stat"><span>Revenue Today</span><b>$███.██</b></div></div>
- <div class="stat"><span>Recent Orders</span><div class="note">#████ — $███.██<br>#████ — $███.██</div></div>
+<section class="card"><h2>Shopify Store Telemetry <span class="pill warn">🔒 RESTRICTED · GUEST ACCESS</span></h2>
+ <div class="grid"><div class="stat"><span>Orders Today</span><b class="redact">██ orders</b></div><div class="stat"><span>Revenue Today</span><b class="redact">$███.██</b></div></div>
+ <div class="stat"><span>Recent Orders</span><div class="note redact">#████ — $███.██<br>#████ — $███.██</div></div>
  <div class="note">🔒 Live business &amp; order telemetry is restricted to owner console.</div></section>
 </main>
 <footer>Van Command Center · Slot Grill van · Data is pushed from the van every 30 seconds when it has internet. Nothing on this page can control the van.</footer>
 <script>
 var $=function(i){return document.getElementById(i)};
 function f(v,d,u){return v==null?"--":(+v).toFixed(d)+(u||"")}
-function ago(s){return s<90?s+"s":s<5400?Math.round(s/60)+"m":s<172800?Math.round(s/3600)+"h":Math.round(s/86400)+"d"}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
-function unit(el,u,name){
+function ago(s){return s<90?s+"s":s<5400?Math.round(s/60)+"m":s<172800?Math.round(s/3600)+"h":Math.round(s/86400)+"d"}
+var lastRecvMs=null,online=false,SNAP=null,openUnit=-1;
+
+/* ---------- status + header pill ---------- */
+function pill(){var L=$("live");if(lastRecvMs==null){L.className="pill warn";L.textContent="WAITING FOR VAN";return}
+ var a=Math.max(0,Math.round((Date.now()-lastRecvMs)/1000));online=a<90;
+ L.className="pill "+(online?"ok":"warn");L.textContent=online?"LIVE · updated "+a+"s ago":"OFFLINE · last seen "+ago(a)+" ago"}
+setInterval(pill,1000);
+
+function unitCard(i,u){var el=$("u"+i),name="Van Battery "+(i+1);
  if(!u){el.innerHTML='<h2>'+name+'</h2><div class="note">No data yet</div>';return}
- el.innerHTML='<h2>'+esc(u.label||name)+' <span class="pill '+(u.online?"ok":"warn")+'">'+(u.online?"Live":"Standby")+'</span></h2><div class="grid">'+
+ var open=openUnit===i;el.className="card tap"+(open?" sel":"");
+ var cells=u.cells||[],h='<h2>'+name+' <span class="pill '+(u.online?"ok":"warn")+'">'+(u.online?"Live":"Standby")+'</span></h2><div class="grid">'+
  '<div class="stat"><span>Voltage</span><b>'+f(u.volts,2," V")+'</b></div><div class="stat"><span>SOC</span><b>'+f(u.soc,0,"%")+'</b></div>'+
  '<div class="stat"><span>Amps</span><b>'+f(u.amps,1," A")+'</b></div><div class="stat"><span>Temp</span><b>'+f(u.temp_f,0,"°F")+'</b></div>'+
- '<div class="stat"><span>Cell Delta</span><b>'+f(u.cell_delta_mv,0," mV")+'</b></div><div class="stat"><span>Cycles</span><b>'+f(u.cycles,0)+'</b></div></div>'}
+ '<div class="stat"><span>Cell Delta</span><b>'+f(u.cell_delta_mv,0," mV")+'</b></div><div class="stat"><span>Cycles</span><b>'+f(u.cycles,0)+'</b></div></div>'+
+ '<div class="hint">'+(open?"▲ Tap to close details":"▼ Tap for cell details")+'</div>'+
+ '<div class="detail'+(open?" open":"")+'">';
+ if(cells.length){var mn=Math.min.apply(null,cells),mx=Math.max.apply(null,cells);
+  cells.forEach(function(c,k){var pc=Math.max(3,Math.min(100,(c-3000)/(3650-3000)*100));
+   h+='<div class="cell"><span>Cell '+(k+1)+'</span><div class="cbar"><i style="width:'+pc+'%'+(c===mn&&mx!==mn?";background:linear-gradient(90deg,#b8860b,var(--warn))":"")+'"></i></div><b>'+c+' mV</b></div>'});
+  h+='<div class="grid"><div class="stat"><span>Min cell</span><b>'+mn+' mV</b></div><div class="stat"><span>Max cell</span><b>'+mx+' mV</b></div><div class="stat"><span>Delta</span><b>'+(mx-mn)+' mV</b></div></div>'}
+ else h+='<div class="note">Cell voltages not reported yet.</div>';
+ h+='<div class="grid"><div class="stat"><span>Remaining</span><b>'+f(u.remaining_ah,1)+' / '+f(u.nominal_ah,0," Ah")+'</b></div>'+
+  '<div class="stat"><span>Charging allowed</span><b>'+(u.charge_fet==null?"--":u.charge_fet?"Yes":"No")+'</b></div>'+
+  '<div class="stat"><span>Discharging allowed</span><b>'+(u.discharge_fet==null?"--":u.discharge_fet?"Yes":"No")+'</b></div>'+
+  '<div class="stat"><span>Battery temp</span><b>'+f(u.temp_f,1,"°F")+'</b></div>'+
+  (u.mos_temp_f!=null?'<div class="stat"><span>MOSFET temp</span><b>'+f(u.mos_temp_f,1,"°F")+'</b></div>':'')+
+  '<div class="stat"><span>Cycles</span><b>'+f(u.cycles,0)+'</b></div></div></div>';
+ el.innerHTML=h}
+$("u0").onclick=function(){openUnit=openUnit===0?-1:0;if(SNAP){unitCard(0,(SNAP.units||[])[0]);unitCard(1,(SNAP.units||[])[1])}};
+$("u1").onclick=function(){openUnit=openUnit===1?-1:1;if(SNAP){unitCard(0,(SNAP.units||[])[0]);unitCard(1,(SNAP.units||[])[1])}};
+
 function render(d){
- var L=$("live");
- if(!d.snap){L.className="pill warn";L.textContent="WAITING FOR VAN";return}
- L.className="pill "+(d.online?"ok":"warn");L.textContent=d.online?"LIVE · updated "+ago(d.age_s)+" ago":"OFFLINE · last seen "+ago(d.age_s)+" ago";
- var s=d.snap,b=s.bank||{};
+ if(!d.snap){lastRecvMs=null;pill();return}
+ lastRecvMs=Date.now()-d.age_s*1000;pill();
+ var s=d.snap,b=s.bank||{};SNAP=s;
  $("soc").textContent=f(b.soc,0,"%");$("socbar").style.width=(b.soc||0)+"%";
  $("socbar").style.background=b.soc<15?"var(--bad)":b.soc<30?"var(--warn)":"var(--ok)";
  $("volts").textContent=f(b.volts,2," V");$("amps").textContent=f(b.amps,1," A");$("watts").textContent=f(b.watts,0," W");
@@ -73,11 +119,64 @@ function render(d){
  $("btemp").textContent=f(b.temp_f,0,"°F");
  var st=$("state"),t=b.state||"--";st.textContent=t.toUpperCase();st.className="badge "+(t=="Charging"?"chg":t=="Discharging"?"dis":"idl");
  $("hint").textContent=!b.connected?"Batteries not reporting right now":t=="Charging"?"Charging — engine/alternator or shore power is on":t=="Discharging"?(b.hours_left!=null?"About "+b.hours_left+" h left at this draw":"Running on battery"):"Resting";
- unit($("u0"),(s.units||[])[0],"House Battery 1");unit($("u1"),(s.units||[])[1],"House Battery 2");
+ unitCard(0,(s.units||[])[0]);unitCard(1,(s.units||[])[1]);
+ var sb=s.starter||{},sc=$("stCard");
+ sc.innerHTML='<h2>Starter Battery <span class="pill '+(sb.online?"ok":"warn")+'">'+(sb.online?"Live":"Standby")+'</span></h2>'+
+  (sb.online?'<div class="grid"><div class="stat"><span>Voltage</span><b>'+f(sb.volts,2," V")+'</b></div><div class="stat"><span>Charge</span><b>'+f(sb.soc,0,"%")+'</b></div><div class="stat"><span>Temp</span><b>'+f(sb.temp_f,0,"°F")+'</b></div></div>':
+   '<div class="note">Starter battery monitor is on standby — it will show live voltage as soon as it reports.</div>');
  var c=(s.system||{}).cpu_c;$("cpu").textContent=c==null?"--":(c*9/5+32).toFixed(0)+"°F / "+c.toFixed(1)+"°C";
  $("up").textContent=(s.system||{}).uptime||"--";
  var p=s.probes||[];$("clim").textContent=p.length?p.map(function(x){return (x.label||"Probe")+": "+f(x.f,0,"°F")}).join(" · "):"Not wired yet — DS18B20 ready";
-}
-function load(){fetch("/api/guest-status",{cache:"no-store"}).then(function(r){return r.json()}).then(render).catch(function(){$("live").className="pill warn";$("live").textContent="Connection lost — retrying"})}
-load();setInterval(load,10000);
+ $("hcount").textContent=d.history_points?d.history_points+" points recorded":""}
+function loadStatus(){return fetch("/api/guest-status",{cache:"no-store"}).then(function(r){return r.json()}).then(render).catch(function(){var L=$("live");L.className="pill warn";L.textContent="Connection lost — retrying"})}
+
+/* ---------- graphs ---------- */
+var METRICS={
+ power:{label:"Power (W / A)",series:[{k:"w",n:"Watts",u:" W",d:0,c:"#ff6b1a",ax:0},{k:"a",n:"Amps",u:" A",d:1,c:"#2ee66b",ax:1}]},
+ volts:{label:"Voltage (V)",series:[{k:"v",n:"Bank",u:" V",d:2,c:"#ff6b1a",ax:0},{k:"b1v",n:"Van Battery 1",u:" V",d:2,c:"#2ee66b",ax:0},{k:"b2v",n:"Van Battery 2",u:" V",d:2,c:"#4da3ff",ax:0}]},
+ soc:{label:"Charge (%)",series:[{k:"soc",n:"Bank",u:"%",d:1,c:"#ff6b1a",ax:0},{k:"b1s",n:"Van Battery 1",u:"%",d:0,c:"#2ee66b",ax:0},{k:"b2s",n:"Van Battery 2",u:"%",d:0,c:"#4da3ff",ax:0}]},
+ temp:{label:"Temp (°F)",series:[{k:"tf",n:"Battery",u:"°F",d:1,c:"#ffb020",ax:0},{k:"cpuf",n:"Pi 5 CPU",u:"°F",d:0,c:"#b388ff",ax:0}]}};
+var RANGES=[["15m",900],["1h",3600],["6h",21600],["24h",86400]];
+var metric="power",rangeS=3600,H=null,hover=null;
+function buildTabs(){var t=$("tabs");t.innerHTML="";Object.keys(METRICS).forEach(function(k){var b=document.createElement("button");b.textContent=METRICS[k].label;b.className=k===metric?"on":"";b.onclick=function(){metric=k;hover=null;buildTabs();draw()};t.appendChild(b)});
+ var r=$("ranges");r.innerHTML="";RANGES.forEach(function(x){var b=document.createElement("button");b.textContent=x[0];b.className=x[1]===rangeS?"on":"";b.onclick=function(){rangeS=x[1];hover=null;buildTabs();loadHist()};r.appendChild(b)})}
+function loadHist(){return fetch("/api/guest-history?range="+rangeS,{cache:"no-store"}).then(function(r){return r.json()}).then(function(h){H=h;draw()}).catch(function(){})}
+function fmtT(t,span){var o={timeZone:"America/Chicago",hour:"numeric",minute:"2-digit"};if(span>86400*0.9)o.weekday="short";return new Date(t*1000).toLocaleTimeString("en-US",o)}
+var G={};
+function draw(){var svg=$("chart"),W=svg.clientWidth||600,Ht=300;svg.setAttribute("viewBox","0 0 "+W+" "+Ht);
+ var M=METRICS[metric],ci={};if(!H)return;H.cols.forEach(function(c,i){ci[c]=i});
+ $("legend").innerHTML=M.series.map(function(s){return '<span><i style="background:'+s.c+'"></i>'+s.n+'</span>'}).join("");
+ var rows=H.rows;
+ if(!rows.length){svg.innerHTML='<text x="'+W/2+'" y="150" fill="#8d97a5" text-anchor="middle" font-size="14">Waiting for data from the van…</text>';G={};return}
+ var t0=rows[0][0],t1=rows[rows.length-1][0];if(t1-t0<60)t1=t0+60;
+ var L=52,R=M.series.some(function(s){return s.ax===1})?52:14,T=12,B=26,pw=W-L-R,ph=Ht-T-B;
+ var ext=[null,null];
+ [0,1].forEach(function(ax){var mn=1e9,mx=-1e9;M.series.forEach(function(s){if(s.ax!==ax)return;rows.forEach(function(r){var v=r[ci[s.k]];if(v!=null){if(v<mn)mn=v;if(v>mx)mx=v}})});
+  if(mn<=mx){var span=mx-mn,minSpan=metric==="volts"?0.2:metric==="soc"?2:metric==="temp"?4:2;if(span<minSpan){var mid=(mx+mn)/2;mn=mid-minSpan/2;mx=mid+minSpan/2}else{mn-=span*.08;mx+=span*.08}ext[ax]=[mn,mx]}});
+ var X=function(t){return L+(t-t0)/(t1-t0)*pw},Y=function(v,ax){var e=ext[ax];return T+ph-(v-e[0])/(e[1]-e[0])*ph};
+ var out="";
+ for(var g=0;g<=4;g++){var y=T+ph*g/4;out+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="#262d37"/>';
+  if(ext[0]){var v0=ext[0][1]-(ext[0][1]-ext[0][0])*g/4;out+='<text x="'+(L-6)+'" y="'+(y+4)+'" fill="#8d97a5" font-size="11" text-anchor="end">'+v0.toFixed(metric==="volts"?2:metric==="power"?0:1)+'</text>'}
+  if(ext[1]){var v1=ext[1][1]-(ext[1][1]-ext[1][0])*g/4;out+='<text x="'+(W-R+6)+'" y="'+(y+4)+'" fill="#8d97a5" font-size="11">'+v1.toFixed(1)+'</text>'}}
+ for(var k=0;k<=3;k++){var tt=t0+(t1-t0)*k/3;out+='<text x="'+X(tt)+'" y="'+(Ht-6)+'" fill="#8d97a5" font-size="11" text-anchor="'+(k==0?"start":k==3?"end":"middle")+'">'+fmtT(tt,t1-t0)+'</text>'}
+ M.series.forEach(function(s){var d="",pen=false;rows.forEach(function(r){var v=r[ci[s.k]];if(v==null||!ext[s.ax]){pen=false;return}d+=(pen?"L":"M")+X(r[0]).toFixed(1)+" "+Y(v,s.ax).toFixed(1);pen=true});
+  out+='<path d="'+d+'" fill="none" stroke="'+s.c+'" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>'});
+ out+='<g id="xh"></g>';svg.innerHTML=out;
+ G={rows:rows,ci:ci,X:X,Y:Y,ext:ext,L:L,R:R,T:T,ph:ph,W:W,Ht:Ht,M:M,t0:t0,t1:t1,pw:pw};
+ showAt(hover==null?rows.length-1:hover,hover==null)}
+function showAt(idx,isLatest){if(!G.rows)return;var r=G.rows[idx];if(!r)return;var xh=$("xh"),x=G.X(r[0]),h='<line x1="'+x+'" x2="'+x+'" y1="'+G.T+'" y2="'+(G.T+G.ph)+'" stroke="#fff" stroke-opacity="'+(isLatest?.25:.7)+'" stroke-dasharray="4 4"/>';
+ G.M.series.forEach(function(s){var v=r[G.ci[s.k]];if(v!=null&&G.ext[s.ax])h+='<circle cx="'+x+'" cy="'+G.Y(v,s.ax)+'" r="5" fill="'+s.c+'" stroke="#0d0f12" stroke-width="2"/>'});
+ xh.innerHTML=h;
+ $("readout").innerHTML='<span class="note">'+(isLatest?"Latest · ":"")+fmtT(r[0],0)+(G.t1-G.t0>86400*0.9?"":"")+'</span>'+G.M.series.map(function(s){var v=r[G.ci[s.k]];return '<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:'+s.c+';margin-right:6px"></i>'+s.n+': <b>'+(v==null?"--":v.toFixed(s.d)+s.u)+'</b></span>'}).join("")}
+(function(){var svg=$("chart"),down=false;
+ function idxFrom(ev){if(!G.rows)return null;var rc=svg.getBoundingClientRect(),px=(ev.clientX-rc.left)/rc.width*G.W,t=G.t0+(px-G.L)/G.pw*(G.t1-G.t0),best=0,bd=1e18;G.rows.forEach(function(r,i){var dd=Math.abs(r[0]-t);if(dd<bd){bd=dd;best=i}});return best}
+ svg.addEventListener("pointermove",function(ev){if(ev.pointerType==="touch"&&!down)return;var i=idxFrom(ev);if(i!=null){hover=i;showAt(i,false)}});
+ svg.addEventListener("pointerdown",function(ev){down=true;var i=idxFrom(ev);if(i!=null){hover=i;showAt(i,false)}});
+ svg.addEventListener("pointerup",function(){down=false});svg.addEventListener("pointercancel",function(){down=false});
+ svg.addEventListener("pointerleave",function(ev){if(ev.pointerType!=="touch"){hover=null;showAt(G.rows?G.rows.length-1:0,true)}})})();
+window.addEventListener("resize",function(){draw()});
+
+$("btnRef").onclick=function(){loadStatus();loadHist()};
+buildTabs();loadStatus();loadHist();
+setInterval(loadStatus,10000);setInterval(loadHist,30000);
 </script></body></html>

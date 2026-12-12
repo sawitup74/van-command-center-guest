@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
 """Van Command Center - public read-only Guest View. Standard library only."""
 import hmac, json, os, threading, time
+from collections import deque
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
 
 PORT = int(os.environ.get("PORT", "10000"))
 TOKEN = os.environ.get("PUSH_TOKEN", "")
 STATE_PATH = "/tmp/guest_state.json"
+HIST_PATH = "/tmp/guest_history.json"
 LOCK = threading.Lock()
 STATE = {"snap": None, "received": 0.0}
+HIST = deque(maxlen=2880)  # 24h at one point per 30s
 HERE = os.path.dirname(os.path.abspath(__file__))
+COLS = ["t", "v", "a", "w", "soc", "tf", "b1v", "b1a", "b1s", "b2v", "b2a", "b2s", "cpuf", "cpuc"]
+PUSHES = {"n": 0}
 
 def num(v, lo=-1e6, hi=1e6, nd=2):
     try:
@@ -22,18 +28,26 @@ def num(v, lo=-1e6, hi=1e6, nd=2):
 def txt(v, n=40):
     if v is None:
         return None
-    s = str(v)[:n]
-    return "".join(c for c in s if c.isalnum() or c in " -_:.,()/'")
+    return "".join(c for c in str(v)[:n] if c.isalnum() or c in " -_:.,()/'")
 
 def clean_unit(u):
     if not isinstance(u, dict):
         return None
+    cells = []
+    for c in (u.get("cells") or [])[:8]:
+        x = num(c, 0, 6000, 0)
+        if x is not None:
+            cells.append(int(x))
     return {
-        "label": txt(u.get("label")), "online": bool(u.get("online")),
+        "online": bool(u.get("online")),
         "volts": num(u.get("volts"), 0, 100), "soc": num(u.get("soc"), 0, 100, 1),
         "amps": num(u.get("amps"), -1000, 1000), "temp_f": num(u.get("temp_f"), -100, 300, 1),
+        "mos_temp_f": num(u.get("mos_temp_f"), -100, 400, 1),
         "cell_delta_mv": num(u.get("cell_delta_mv"), 0, 5000, 0), "cycles": num(u.get("cycles"), 0, 100000, 0),
         "remaining_ah": num(u.get("remaining_ah"), 0, 10000, 1), "nominal_ah": num(u.get("nominal_ah"), 0, 10000, 1),
+        "cells": cells,
+        "charge_fet": None if u.get("charge_fet") is None else bool(u.get("charge_fet")),
+        "discharge_fet": None if u.get("discharge_fet") is None else bool(u.get("discharge_fet")),
     }
 
 def sanitize(p):
@@ -41,8 +55,9 @@ def sanitize(p):
     p = p if isinstance(p, dict) else {}
     b = p.get("bank") if isinstance(p.get("bank"), dict) else {}
     state = b.get("state") if b.get("state") in ("Charging", "Discharging", "Idle") else None
-    units = [clean_unit(u) for u in (p.get("units") or [])[:4] if isinstance(u, dict)]
+    units = [clean_unit(u) for u in (p.get("units") or [])[:2] if isinstance(u, dict)]
     sysd = p.get("system") if isinstance(p.get("system"), dict) else {}
+    st = p.get("starter") if isinstance(p.get("starter"), dict) else {}
     probes = []
     for pr in (p.get("probes") or [])[:6]:
         if isinstance(pr, dict):
@@ -58,9 +73,31 @@ def sanitize(p):
             "reporting": num(b.get("reporting"), 0, 10, 0),
         },
         "units": [u for u in units if u],
+        "starter": {"online": bool(st.get("online")), "volts": num(st.get("volts"), 0, 100),
+                    "soc": num(st.get("soc"), 0, 100, 0), "temp_f": num(st.get("temp_f"), -100, 300, 1)},
         "system": {"cpu_c": num(sysd.get("cpu_c"), -50, 150, 1), "uptime": txt(sysd.get("uptime"), 60)},
         "probes": probes,
     }
+
+def point(snap, t):
+    b, u, s = snap["bank"], snap["units"], snap["system"]
+    u1 = u[0] if len(u) > 0 else {}
+    u2 = u[1] if len(u) > 1 else {}
+    cpu = s.get("cpu_c")
+    return [round(t), b.get("volts"), b.get("amps"), b.get("watts"), b.get("soc"), b.get("temp_f"),
+            u1.get("volts"), u1.get("amps"), u1.get("soc"), u2.get("volts"), u2.get("amps"), u2.get("soc"),
+            None if cpu is None else round(cpu * 9 / 5 + 32, 1), cpu]
+
+def save_all():
+    try:
+        with open(STATE_PATH + ".tmp", "w") as f:
+            json.dump({"snap": STATE["snap"], "received": STATE["received"]}, f)
+        os.replace(STATE_PATH + ".tmp", STATE_PATH)
+        with open(HIST_PATH + ".tmp", "w") as f:
+            json.dump(list(HIST), f)
+        os.replace(HIST_PATH + ".tmp", HIST_PATH)
+    except Exception:
+        pass
 
 def load_state():
     try:
@@ -70,17 +107,44 @@ def load_state():
         STATE["received"] = float(d.get("received", 0))
     except Exception:
         pass
+    try:
+        with open(HIST_PATH) as f:
+            for row in json.load(f)[-2880:]:
+                if isinstance(row, list) and len(row) == len(COLS):
+                    HIST.append(row)
+    except Exception:
+        pass
 
 def guest_status():
     with LOCK:
-        snap, rec = STATE["snap"], STATE["received"]
+        snap, rec, n = STATE["snap"], STATE["received"], len(HIST)
     if not snap:
-        return {"online": False, "age_s": None, "snap": None}
+        return {"online": False, "age_s": None, "snap": None, "history_points": n}
     age = max(0, round(time.time() - rec))
-    return {"online": age < 90, "age_s": age, "snap": snap}
+    return {"online": age < 90, "age_s": age, "snap": snap, "history_points": n}
+
+def guest_history(range_s):
+    range_s = max(60, min(86400, range_s))
+    cut = time.time() - range_s
+    with LOCK:
+        rows = [r for r in HIST if r[0] >= cut]
+    total = len(rows)
+    maxpts = 300
+    if total > maxpts:  # bucket-average so tablets stay fast
+        size = -(-total // maxpts)
+        out = []
+        for i in range(0, total, size):
+            chunk = rows[i:i + size]
+            row = [round(sum(r[0] for r in chunk) / len(chunk))]
+            for c in range(1, len(COLS)):
+                vals = [r[c] for r in chunk if r[c] is not None]
+                row.append(round(sum(vals) / len(vals), 2) if vals else None)
+            out.append(row)
+        rows = out
+    return {"range_s": range_s, "cols": COLS, "rows": rows, "raw_points": total, "now": round(time.time())}
 
 class H(BaseHTTPRequestHandler):
-    server_version = "VanGuest/1.0"
+    server_version = "VanGuest/2.0"
     def log_message(self, *a):
         pass
     def out(self, code, body, ctype="application/json"):
@@ -96,11 +160,18 @@ class H(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.send_response(200); self.end_headers()
     def do_GET(self):
-        path = self.path.split("?")[0]
+        u = urlparse(self.path)
+        path = u.path
         if path == "/healthz":
             return self.out(200, {"ok": True})
         if path == "/api/guest-status":
             return self.out(200, guest_status())
+        if path == "/api/guest-history":
+            try:
+                r = int(parse_qs(u.query).get("range", ["3600"])[0])
+            except Exception:
+                r = 3600
+            return self.out(200, guest_history(r))
         if path in ("/", "/index.html"):
             with open(os.path.join(HERE, "index.html"), "rb") as f:
                 return self.out(200, f.read(), "text/html; charset=utf-8")
@@ -117,20 +188,19 @@ class H(BaseHTTPRequestHandler):
             return self.out(401, {"error": "unauthorized"})
         try:
             n = int(self.headers.get("Content-Length") or 0)
-            if n <= 0 or n > 32768:
+            if n <= 0 or n > 65536:
                 return self.out(413, {"error": "bad size"})
             payload = json.loads(self.rfile.read(n))
         except Exception:
             return self.out(400, {"error": "bad json"})
         snap = sanitize(payload)
+        now = time.time()
         with LOCK:
-            STATE["snap"], STATE["received"] = snap, time.time()
-            try:
-                with open(STATE_PATH + ".tmp", "w") as f:
-                    json.dump({"snap": snap, "received": STATE["received"]}, f)
-                os.replace(STATE_PATH + ".tmp", STATE_PATH)
-            except Exception:
-                pass
+            STATE["snap"], STATE["received"] = snap, now
+            HIST.append(point(snap, now))
+            PUSHES["n"] += 1
+            if PUSHES["n"] % 4 == 0:
+                save_all()
         return self.out(200, {"ok": True})
 
 if __name__ == "__main__":
