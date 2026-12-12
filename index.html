@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keith's Van — Live Guest View</title>
+<meta name="description" content="Live vehicle telemetry courtesy of Van Command Center. Read-only visitor access.">
+<meta name="theme-color" content="#0d0f12"><link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#0d0f12;--card:#161a20;--card2:#1d232b;--ember:#ff6b1a;--ok:#2ee66b;--warn:#ffb020;--bad:#ff4d4d;--dim:#8d97a5;--line:#262d37}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fff;font-family:system-ui,Roboto,"Segoe UI",sans-serif}
+header{padding:18px 20px;border-bottom:2px solid var(--ember);background:#11141a;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+h1{margin:0;font-size:24px;letter-spacing:.08em}h1 b{color:var(--ember)}
+.sub{color:var(--dim);font-size:13px;margin-top:4px}
+.pill{display:inline-block;padding:5px 12px;border-radius:99px;font-size:13px;font-weight:800;background:#2a323d}
+.pill.ok{background:rgba(46,230,107,.15);color:var(--ok)}.pill.warn{background:rgba(255,176,32,.15);color:var(--warn)}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;padding:16px;max-width:1300px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.card h2{margin:0;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--ember);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.hero{grid-column:1/-1}.big{font-size:60px;font-weight:800;line-height:1}
+.bar{height:16px;background:var(--card2);border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .5s}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.stat{background:var(--card2);border-radius:10px;padding:10px 12px}.stat span{display:block;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}.stat b{font-size:22px}
+.note{color:var(--dim);font-size:13px;line-height:1.4}
+.lock{position:relative}.redact{background:#2a313b;border-radius:6px;color:transparent;user-select:none;filter:blur(1.5px)}
+.badge{font-size:12px;padding:4px 10px;border-radius:8px;font-weight:800}
+.chg{background:rgba(46,230,107,.18);color:var(--ok)}.dis{background:rgba(255,176,32,.18);color:var(--warn)}.idl{background:#2a323d;color:#cfd6df}
+footer{color:var(--dim);font-size:12px;text-align:center;padding:16px 16px 28px}
+</style></head><body>
+<header><div style="flex:1;min-width:260px"><h1>KEITH'S VAN <b>—</b> LIVE GUEST VIEW</h1>
+<div class="sub">Live vehicle telemetry courtesy of Van Command Center · Read-only visitor access</div></div>
+<span class="pill" id="live">Connecting…</span></header>
+<main>
+<section class="card hero"><h2>House Battery Bank · 560 Ah LiFePO4 <span class="badge idl" id="state">--</span></h2>
+ <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end"><div class="big" id="soc">--%</div><div class="note" id="hint"></div></div>
+ <div class="bar"><i id="socbar"></i></div>
+ <div class="grid">
+  <div class="stat"><span>Voltage</span><b id="volts">--</b></div>
+  <div class="stat"><span>Net Amps</span><b id="amps">--</b></div>
+  <div class="stat"><span>Net Watts</span><b id="watts">--</b></div>
+  <div class="stat"><span>Remaining</span><b id="rem">--</b></div>
+  <div class="stat"><span>Battery Temp</span><b id="btemp">--</b></div>
+ </div></section>
+<section class="card" id="u0"></section>
+<section class="card" id="u1"></section>
+<section class="card"><h2>System</h2>
+ <div class="grid"><div class="stat"><span>Raspberry Pi 5 CPU</span><b id="cpu">--</b></div><div class="stat"><span>Uptime</span><b id="up" style="font-size:16px">--</b></div></div>
+ <div class="stat"><span>Climate Probes</span><b id="clim" style="font-size:16px">--</b></div>
+ <div class="stat"><span>GPS</span><b style="font-size:16px">Module not installed</b></div></section>
+<section class="card lock"><h2>Shopify Store Telemetry <span class="pill warn">🔒 RESTRICTED · GUEST ACCESS</span></h2>
+ <div class="grid"><div class="stat"><span>Orders Today</span><b>██ orders</b></div><div class="stat"><span>Revenue Today</span><b>$███.██</b></div></div>
+ <div class="stat"><span>Recent Orders</span><div class="note">#████ — $███.██<br>#████ — $███.██</div></div>
+ <div class="note">🔒 Live business &amp; order telemetry is restricted to owner console.</div></section>
+</main>
+<footer>Van Command Center · Slot Grill van · Data is pushed from the van every 30 seconds when it has internet. Nothing on this page can control the van.</footer>
+<script>
+var $=function(i){return document.getElementById(i)};
+function f(v,d,u){return v==null?"--":(+v).toFixed(d)+(u||"")}
+function ago(s){return s<90?s+"s":s<5400?Math.round(s/60)+"m":s<172800?Math.round(s/3600)+"h":Math.round(s/86400)+"d"}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function unit(el,u,name){
+ if(!u){el.innerHTML='<h2>'+name+'</h2><div class="note">No data yet</div>';return}
+ el.innerHTML='<h2>'+esc(u.label||name)+' <span class="pill '+(u.online?"ok":"warn")+'">'+(u.online?"Live":"Standby")+'</span></h2><div class="grid">'+
+ '<div class="stat"><span>Voltage</span><b>'+f(u.volts,2," V")+'</b></div><div class="stat"><span>SOC</span><b>'+f(u.soc,0,"%")+'</b></div>'+
+ '<div class="stat"><span>Amps</span><b>'+f(u.amps,1," A")+'</b></div><div class="stat"><span>Temp</span><b>'+f(u.temp_f,0,"°F")+'</b></div>'+
+ '<div class="stat"><span>Cell Delta</span><b>'+f(u.cell_delta_mv,0," mV")+'</b></div><div class="stat"><span>Cycles</span><b>'+f(u.cycles,0)+'</b></div></div>'}
+function render(d){
+ var L=$("live");
+ if(!d.snap){L.className="pill warn";L.textContent="WAITING FOR VAN";return}
+ L.className="pill "+(d.online?"ok":"warn");L.textContent=d.online?"LIVE · updated "+ago(d.age_s)+" ago":"OFFLINE · last seen "+ago(d.age_s)+" ago";
+ var s=d.snap,b=s.bank||{};
+ $("soc").textContent=f(b.soc,0,"%");$("socbar").style.width=(b.soc||0)+"%";
+ $("socbar").style.background=b.soc<15?"var(--bad)":b.soc<30?"var(--warn)":"var(--ok)";
+ $("volts").textContent=f(b.volts,2," V");$("amps").textContent=f(b.amps,1," A");$("watts").textContent=f(b.watts,0," W");
+ $("rem").textContent=b.remaining_ah==null?"--":b.remaining_ah.toFixed(0)+" / "+(b.nominal_ah||560).toFixed(0)+" Ah";
+ $("btemp").textContent=f(b.temp_f,0,"°F");
+ var st=$("state"),t=b.state||"--";st.textContent=t.toUpperCase();st.className="badge "+(t=="Charging"?"chg":t=="Discharging"?"dis":"idl");
+ $("hint").textContent=!b.connected?"Batteries not reporting right now":t=="Charging"?"Charging — engine/alternator or shore power is on":t=="Discharging"?(b.hours_left!=null?"About "+b.hours_left+" h left at this draw":"Running on battery"):"Resting";
+ unit($("u0"),(s.units||[])[0],"House Battery 1");unit($("u1"),(s.units||[])[1],"House Battery 2");
+ var c=(s.system||{}).cpu_c;$("cpu").textContent=c==null?"--":(c*9/5+32).toFixed(0)+"°F / "+c.toFixed(1)+"°C";
+ $("up").textContent=(s.system||{}).uptime||"--";
+ var p=s.probes||[];$("clim").textContent=p.length?p.map(function(x){return (x.label||"Probe")+": "+f(x.f,0,"°F")}).join(" · "):"Not wired yet — DS18B20 ready";
+}
+function load(){fetch("/api/guest-status",{cache:"no-store"}).then(function(r){return r.json()}).then(render).catch(function(){$("live").className="pill warn";$("live").textContent="Connection lost — retrying"})}
+load();setInterval(load,10000);
+</script></body></html>
