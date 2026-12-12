@@ -11,7 +11,8 @@ STATE_PATH = "/tmp/guest_state.json"
 HIST_PATH = "/tmp/guest_history.json"
 LOCK = threading.Lock()
 STATE = {"snap": None, "received": 0.0}
-HIST = deque(maxlen=20160)  # 7 days at one point per 30s
+HIST = deque(maxlen=40000)  # compacted: 30 s (3 h) -> 5 min (24 h) -> 30 min (30 d)
+KEEP_S = 30 * 86400
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLS = ["t", "v", "a", "w", "soc", "tf", "b1v", "b1a", "b1s", "b2v", "b2a", "b2s", "cpuf", "cpuc"]
 PUSHES = {"n": 0}
@@ -119,7 +120,7 @@ def load_state():
         pass
     try:
         with open(HIST_PATH) as f:
-            for row in json.load(f)[-20160:]:
+            for row in json.load(f)[-40000:]:
                 if isinstance(row, list) and len(row) == len(COLS):
                     HIST.append(row)
     except Exception:
@@ -133,34 +134,82 @@ def guest_status():
     age = max(0, round(time.time() - rec))
     return {"online": age < 90, "age_s": age, "snap": snap, "history_points": n}
 
-def guest_history(range_s):
-    range_s = max(60, min(604800, range_s))
-    cut = time.time() - range_s
+def compact():
     with LOCK:
-        rows = [r for r in HIST if r[0] >= cut]
-    total = len(rows)
-    maxpts = 400
-    if total > maxpts:  # bucket-average so tablets stay fast
-        size = -(-total // maxpts)
+        _compact()
+
+def _compact():
+    """Keep the in-memory history small: older points get averaged into 5-min / 30-min buckets, >30 d is dropped."""
+    now = time.time()
+    if True:
+        groups, order = {}, []
+        for r in sorted(HIST, key=lambda r: r[0]):
+            age = now - r[0]
+            if age > KEEP_S:
+                continue
+            size = 0 if age < 10800 else 300 if age < 86400 else 1800
+            key = ("raw", r[0]) if size == 0 else (size, int(r[0] // size))
+            if key not in groups:
+                groups[key] = []
+                order.append(key)
+            groups[key].append(r)
         out = []
-        for i in range(0, total, size):
-            chunk = rows[i:i + size]
+        for key in order:
+            ch = groups[key]
+            if len(ch) == 1:
+                out.append(ch[0])
+                continue
+            row = [round(sum(r[0] for r in ch) / len(ch))]
+            for c in range(1, len(COLS)):
+                vals = [r[c] for r in ch if r[c] is not None]
+                row.append(round(sum(vals) / len(vals), 2) if vals else None)
+            out.append(row)
+        HIST.clear()
+        HIST.extend(out)
+
+def guest_history(range_s, start=None, end=None):
+    now = time.time()
+    if start is not None and end is not None:
+        hi = min(end, now + 60)
+        lo = max(start, now - KEEP_S)
+        if hi - lo < 60:
+            lo = hi - 60
+    else:
+        range_s = max(60, min(KEEP_S, range_s))
+        lo, hi = now - range_s, now + 60
+    range_s = round(hi - lo)
+    with LOCK:
+        rows = [r for r in HIST if lo <= r[0] <= hi]
+    total = len(rows)
+    maxpts = 500
+    bsz = max(1, -(-(hi - lo) // maxpts))
+    if total > maxpts:  # time-bucket average so mixed-resolution history stays even and tablets stay fast
+        groups, order = {}, []
+        for r in rows:
+            k = int(r[0] // bsz)
+            if k not in groups:
+                groups[k] = []
+                order.append(k)
+            groups[k].append(r)
+        out = []
+        for k in order:
+            chunk = groups[k]
             row = [round(sum(r[0] for r in chunk) / len(chunk))]
             for c in range(1, len(COLS)):
                 vals = [r[c] for r in chunk if r[c] is not None]
                 row.append(round(sum(vals) / len(vals), 2) if vals else None)
             out.append(row)
         rows = out
-    return {"range_s": range_s, "cols": COLS, "rows": rows, "raw_points": total, "now": round(time.time())}
+    return {"range_s": range_s, "lo": round(lo), "hi": round(hi), "cols": COLS, "rows": rows, "raw_points": total, "now": round(time.time())}
 
 def merge_backfill(rows):
     """Add older history sent by the van after a restart. Whitelist numeric columns only."""
     now = time.time()
     clean = []
-    for r in rows[:1500]:
+    for r in rows[:3000]:
         if not isinstance(r, list) or len(r) != len(COLS):
             continue
-        t = num(r[0], now - 8 * 86400, now + 60, 0)
+        t = num(r[0], now - 31 * 86400, now + 60, 0)
         if t is None:
             continue
         clean.append([int(t)] + [num(v, -100000, 100000, 2) for v in r[1:]])
@@ -169,9 +218,12 @@ def merge_backfill(rows):
         add = [r for r in clean if oldest is None or r[0] < oldest]
         merged = sorted(add + list(HIST), key=lambda r: r[0])
         HIST.clear()
-        HIST.extend(merged[-20160:])
+        HIST.extend(merged[-40000:])
         save_all()
-        return len(add), len(HIST)
+    compact()
+    return len(add), len(HIST)
+
+CK = {"t": 0.0}
 
 class H(BaseHTTPRequestHandler):
     def backfill(self):
@@ -210,11 +262,17 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/guest-status":
             return self.out(200, guest_status())
         if path == "/api/guest-history":
+            q = parse_qs(u.query)
             try:
-                r = int(parse_qs(u.query).get("range", ["3600"])[0])
+                r = int(q.get("range", ["3600"])[0])
             except Exception:
                 r = 3600
-            return self.out(200, guest_history(r))
+            st = en = None
+            try:
+                st, en = float(q["start"][0]), float(q["end"][0])
+            except Exception:
+                st = en = None
+            return self.out(200, guest_history(r, st, en))
         if path in ("/", "/index.html"):
             with open(os.path.join(HERE, "index.html"), "rb") as f:
                 return self.out(200, f.read(), "text/html; charset=utf-8")
@@ -244,6 +302,9 @@ class H(BaseHTTPRequestHandler):
         with LOCK:
             STATE["snap"], STATE["received"] = snap, now
             HIST.append(point(snap, now))
+            if len(HIST) > 2800 and now - CK["t"] > 600:
+                CK["t"] = now
+                _compact()
             PUSHES["n"] += 1
             if PUSHES["n"] % 4 == 0:
                 save_all()

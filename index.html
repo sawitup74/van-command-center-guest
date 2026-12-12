@@ -69,6 +69,7 @@ footer{color:var(--dim);font-size:12px;text-align:center;padding:16px 16px 28px}
 <section class="card span"><h2>Live Graphs <span class="note" id="hcount"></span></h2>
  <div class="row" id="tabs"></div>
  <div class="row" id="ranges"></div>
+ <div class="row" id="custom" style="display:none"><label class="note">From <input type="datetime-local" id="cFrom"></label><label class="note">To <input type="datetime-local" id="cTo"></label><button id="cGo" class="on">Apply</button><span class="note">Times are Central (CT) · logging history up to 30 days</span></div>
  <div class="legend" id="legend"></div>
  <svg id="chart"></svg>
  <div id="readout"><span class="note">Tap or hover the graph to read exact values.</span></div></section>
@@ -172,19 +173,26 @@ var METRICS={
  soc:{label:"Charge (%)",series:[{k:"soc",n:"Bank",u:"%",d:1,c:"#ff6b1a",ax:0},{k:"b1s",n:"Van Battery 1",u:"%",d:0,c:"#2ee66b",ax:0},{k:"b2s",n:"Van Battery 2",u:"%",d:0,c:"#4da3ff",ax:0}]},
  cmp:{label:"Battery 1 vs 2",series:[{k:"b1a",n:"Van Battery 1 amps",u:" A",d:2,c:"#2ee66b",ax:0},{k:"b2a",n:"Van Battery 2 amps",u:" A",d:2,c:"#4da3ff",ax:0},{k:"b1v",n:"Van Battery 1 volts",u:" V",d:2,c:"#ffb020",ax:1},{k:"b2v",n:"Van Battery 2 volts",u:" V",d:2,c:"#b388ff",ax:1}]},
  temp:{label:"Temp (°F)",series:[{k:"tf",n:"Battery",u:"°F",d:1,c:"#ffb020",ax:0},{k:"cpuf",n:"Pi 5 CPU",u:"°F",d:0,c:"#b388ff",ax:0}]}};
-var RANGES=[["15m",900],["1h",3600],["6h",21600],["24h",86400],["7d",604800]];
-var metric="power",rangeS=3600,H=null,hover=null;
+var RANGES=[["15m",900],["1h",3600],["6h",21600],["24h",86400],["7d",604800],["30d",2592000]];
+var metric="power",rangeS=3600,H=null,hover=null,customOn=false,cust=null;
+var CT="America/Chicago";
+function ctParts(ts){var o={};new Intl.DateTimeFormat("en-US",{timeZone:CT,hourCycle:"h23",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).formatToParts(new Date(ts*1000)).forEach(function(p){o[p.type]=p.value});return o}
+function ctInput(ts){var p=ctParts(ts);return p.year+"-"+p.month+"-"+p.day+"T"+p.hour+":"+p.minute}
+function ctEpoch(str){var m=/^(\d+)-(\d+)-(\d+)T(\d+):(\d+)/.exec(str||"");if(!m)return null;var g=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5])/1000,t=g;for(var i=0;i<3;i++){var p=ctParts(t),back=Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute)/1000;t+=g-back}return t}
 function buildTabs(){var t=$("tabs");t.innerHTML="";Object.keys(METRICS).forEach(function(k){var b=document.createElement("button");b.textContent=METRICS[k].label;b.className=k===metric?"on":"";b.onclick=function(){metric=k;hover=null;buildTabs();draw()};t.appendChild(b)});
- var r=$("ranges");r.innerHTML="";RANGES.forEach(function(x){var b=document.createElement("button");b.textContent=x[0];b.className=x[1]===rangeS?"on":"";b.onclick=function(){rangeS=x[1];hover=null;buildTabs();loadHist()};r.appendChild(b)})}
-function loadHist(){return fetch("/api/guest-history?range="+rangeS,{cache:"no-store"}).then(function(r){return r.json()}).then(function(h){H=h;draw()}).catch(function(){})}
-function fmtT(t,span){var o={timeZone:"America/Chicago",hour:"numeric",minute:"2-digit"};if(span>86400*0.9)o.weekday="short";return new Date(t*1000).toLocaleTimeString("en-US",o)}
+ var r=$("ranges");r.innerHTML="";RANGES.forEach(function(x){var b=document.createElement("button");b.textContent=x[0];b.className=(!customOn&&x[1]===rangeS)?"on":"";b.onclick=function(){customOn=false;rangeS=x[1];hover=null;buildTabs();loadHist()};r.appendChild(b)});
+ var cb=document.createElement("button");cb.textContent="Custom";cb.className=customOn?"on":"";cb.onclick=function(){customOn=true;if(!cust){var n=Math.floor(Date.now()/1000);cust=[n-86400,n];$("cFrom").value=ctInput(cust[0]);$("cTo").value=ctInput(cust[1])}hover=null;buildTabs();loadHist()};r.appendChild(cb);
+ $("custom").style.display=customOn?"flex":"none"}
+$("cGo").onclick=function(){var a=ctEpoch($("cFrom").value),b=ctEpoch($("cTo").value);if(a==null||b==null||b<=a){$("hcount").textContent="Pick a start before the end";return}cust=[a,b];hover=null;loadHist()};
+function loadHist(){var q=(customOn&&cust)?"start="+cust[0]+"&end="+cust[1]:"range="+rangeS;return fetch("/api/guest-history?"+q,{cache:"no-store"}).then(function(r){return r.json()}).then(function(h){H=h;draw()}).catch(function(){})}
+function fmtT(t,span){var o={timeZone:"America/Chicago",hour:"numeric",minute:"2-digit"};if(span>86400*2){o.month="short";o.day="numeric"}else if(span>86400*0.9)o.weekday="short";else if(span===0){o.month="short";o.day="numeric"}return new Date(t*1000).toLocaleString("en-US",o)}
 var G={};
 function draw(){var svg=$("chart"),W=svg.clientWidth||600,Ht=300;svg.setAttribute("viewBox","0 0 "+W+" "+Ht);
  var M=METRICS[metric],ci={};if(!H)return;H.cols.forEach(function(c,i){ci[c]=i});
  $("legend").innerHTML=M.series.map(function(s){return '<span><i style="background:'+s.c+'"></i>'+s.n+'</span>'}).join("");
  var rows=H.rows;
  if(!rows.length){svg.innerHTML='<text x="'+W/2+'" y="150" fill="#8d97a5" text-anchor="middle" font-size="14">Waiting for data from the van…</text>';G={};return}
- var t0=rows[0][0],t1=rows[rows.length-1][0];if(t1-t0<60)t1=t0+60;
+ var t0=rows[0][0],t1=rows[rows.length-1][0];if(customOn&&H.lo){t0=H.lo;t1=H.hi}if(t1-t0<60)t1=t0+60;
  var L=52,R=M.series.some(function(s){return s.ax===1})?52:14,T=12,B=26,pw=W-L-R,ph=Ht-T-B;
  var ext=[null,null];
  [0,1].forEach(function(ax){var mn=1e9,mx=-1e9;M.series.forEach(function(s){if(s.ax!==ax)return;rows.forEach(function(r){var v=r[ci[s.k]];if(v!=null){if(v<mn)mn=v;if(v>mx)mx=v}})});
