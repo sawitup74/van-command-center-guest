@@ -1,5 +1,5 @@
-# Van Command Center - Guest View
+# pendick.com
 
-Read-only public page showing live van battery telemetry. Standard library Python; no dependencies.
+Static Slot Grill fuel metrics page. No telemetry is accepted or stored.
 
-Render: runtime python, build `true`, start `python3 app.py`. Env: `PUSH_TOKEN`.
+Render: runtime python, build `true`, start `python3 app.py`.
